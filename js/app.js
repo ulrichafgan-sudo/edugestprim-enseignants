@@ -1,6 +1,7 @@
 // Site enseignants : écrans rendus sans framework, une fonction par écran.
 import { CONFIG } from "../config.js";
 import { creerApi } from "./api.js";
+import { creerFile } from "./file.js";
 import { ICONES } from "./icones.js";
 import { presents } from "./presents.js";
 import { chiffresTelephone } from "./telephone.js";
@@ -303,6 +304,9 @@ async function chargerProfil() {
 }
 
 export async function deconnecter() {
+  // Les notes pas encore envoyées restent sur le téléphone : on prévient avant de couper la session.
+  const enAttente = creerFile().taille();
+  if (enAttente && !window.confirm(t("deconnexion_file", { n: enAttente }))) return;
   await api.deconnecter();
   localStorage.removeItem(CLE_RELIE);
   viderCaches();

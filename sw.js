@@ -1,7 +1,7 @@
 // Service worker : le site s'ouvre sans Internet. Le cache d'abord pour les fichiers du site ;
 // jamais pour la base en ligne (autre origine : non interceptée).
 // VERSION change à chaque publication (tools/publier_site.py) pour livrer la nouvelle version.
-const VERSION = "edugestprim-enseignants-f82d0d89db22";
+const VERSION = "edugestprim-enseignants-2fa330a2d4e4";
 const FICHIERS = [
   "./",
   "./index.html",

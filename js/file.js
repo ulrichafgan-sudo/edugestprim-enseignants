@@ -2,6 +2,14 @@
 // Une case = une entrée (la dernière valeur saisie gagne).
 
 const CLE = "edugestprim.file";
+const CLE_REFUSEES = "edugestprim.refusees";
+
+// Erreur passagère : pas de réseau, pas de session, serveur indisponible ou saturé, réponse
+// illisible. La note n'a pas été jugée : on la garde. Un refus définitif a un statut 4xx.
+export function estPassagere(e) {
+  if (!e || e.horsLigne || e.sansSession || typeof e.statut !== "number") return true;
+  return e.statut === 401 || e.statut === 408 || e.statut === 429 || e.statut >= 500;
+}
 
 export function cleDe(ligne) {
   return [ligne.table, ligne.eleve_id, ligne.evaluation_id ?? ligne.periode_id, ligne.matiere_id].join("|");
@@ -20,6 +28,15 @@ export function creerFile(stockage = globalThis.localStorage) {
     }
   };
   const ecrire = (entrees) => stockage.setItem(CLE, JSON.stringify(entrees));
+  const lireRefusees = () => {
+    try {
+      const liste = JSON.parse(stockage.getItem(CLE_REFUSEES));
+      return Array.isArray(liste) ? liste : [];
+    } catch {
+      return [];
+    }
+  };
+  const ecrireRefusees = (liste) => stockage.setItem(CLE_REFUSEES, JSON.stringify(liste));
 
   // Retire les lignes envoyées, sauf si la case a été retouchée entre-temps.
   function retirerSiInchangees(lignes) {
@@ -49,14 +66,27 @@ export function creerFile(stockage = globalThis.localStorage) {
     taille() {
       return Object.keys(lire()).length;
     },
-    // envoyer(table, lignes) → Promise ; renvoie {envoyees, refusees: [{ligne, message}], horsLigne}.
+    // Notes refusées par la base : gardées (et affichées) jusqu'à ce que l'enseignant les mette de côté.
+    refusees() {
+      return lireRefusees();
+    },
+    oublierRefusees() {
+      stockage.removeItem(CLE_REFUSEES);
+    },
+    // envoyer(table, lignes) → Promise ; renvoie {envoyees, refusees: [{ligne, message, code}],
+    // horsLigne, reessayer}. Seul un vrai refus de la donnée retire une ligne : sans réseau, sans
+    // session ou quand le serveur a un souci passager, tout reste dans la file pour le prochain essai.
     async vider(envoyer) {
-      const rapport = { envoyees: 0, refusees: [], horsLigne: false };
+      const rapport = { envoyees: 0, refusees: [], horsLigne: false, reessayer: false };
       const parTable = new Map();
       for (const ligne of Object.values(lire())) {
         if (!parTable.has(ligne.table)) parTable.set(ligne.table, []);
         parTable.get(ligne.table).push(ligne);
       }
+      const attendre = (e) => {
+        rapport.reessayer = true;
+        if (e && e.horsLigne) rapport.horsLigne = true;
+      };
       for (const [table, lignes] of parTable) {
         try {
           await envoyer(table, lignes.map(sansTable));
@@ -64,8 +94,8 @@ export function creerFile(stockage = globalThis.localStorage) {
           rapport.envoyees += lignes.length;
           continue;
         } catch (e) {
-          if (!e || e.horsLigne) {
-            rapport.horsLigne = true;
+          if (estPassagere(e)) {
+            attendre(e);
             continue;
           }
         }
@@ -75,11 +105,13 @@ export function creerFile(stockage = globalThis.localStorage) {
             await envoyer(table, [sansTable(ligne)]);
             rapport.envoyees += 1;
           } catch (e) {
-            if (!e || e.horsLigne) {
-              rapport.horsLigne = true;
-              continue;
+            if (estPassagere(e)) {
+              attendre(e);
+              break;
             }
-            rapport.refusees.push({ ligne, message: e.message || "" });
+            const refus = { ligne, message: e.message || "", code: e.code || "" };
+            rapport.refusees.push(refus);
+            ecrireRefusees([...lireRefusees(), refus].slice(-50));
           }
           retirerSiInchangees([ligne]);
         }

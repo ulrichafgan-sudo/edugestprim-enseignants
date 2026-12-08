@@ -61,7 +61,10 @@ export function creerApi({
     } catch {
       donnees = texte;
     }
-    if (!reponse.ok) throw { statut: reponse.status, message: messageDe(donnees) };
+    if (!reponse.ok) {
+      const code = donnees && typeof donnees === "object" && donnees.code ? String(donnees.code) : "";
+      throw { statut: reponse.status, code, message: messageDe(donnees) };
+    }
     return donnees;
   }
 
@@ -90,8 +93,9 @@ export function creerApi({
       });
       return nouvelleSession(d);
     } catch (e) {
-      if (!e.horsLigne) garder(null); // jeton refusé : il faudra se reconnecter
-      throw e;
+      if (e.horsLigne) throw e;
+      garder(null); // jeton refusé : il faudra se reconnecter
+      throw { statut: 401, sansSession: true, message: e.message || "" };
     }
   }
 
@@ -101,6 +105,8 @@ export function creerApi({
   }
 
   async function authentifie(methode, chemin, options) {
+    // Sans session, la base répondrait « permission refusée » : ce n'est pas un refus de la donnée.
+    if (!session) throw { statut: 401, sansSession: true, message: "" };
     await rafraichirSiBesoin();
     try {
       return await appel(methode, chemin, options);

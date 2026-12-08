@@ -20,13 +20,15 @@ import { langueActuelle, t } from "./textes.js";
 
 export const file = creerFile();
 const choix = { periode: null, matiere: null };
-let dernierRapport = { refusees: [], horsLigne: false };
+let dernierRapport = { refusees: [], horsLigne: false, reessayer: false };
+let affiche = { eleves: [], evaluations: [] }; // pour nommer l'élève d'une note refusée
 let surFile = null; // rappel de l'écran affiché quand la file change
 
 // --- envoi de la file ---
 export const envoyerFile = envoiUnique(
   async () => {
-    if (!file.taille()) return;
+    // Sans session (déconnecté, jeton refusé), rien ne part : la file attend la reconnexion.
+    if (!file.taille() || !api.session()) return;
     const rapport = await file.vider((table, lignes) => {
       const cle = table === "notes" ? "eleve_id,evaluation_id,matiere_id" : "eleve_id,periode_id,matiere_id";
       return api.ecrire(table, lignes, cle);
@@ -99,17 +101,38 @@ function releveDe(donnees, matiereId, periodeId) {
 }
 
 // --- bandeau d'état de la file ---
+function raisonRefus(r) {
+  if (r.code === "42501") return t("refus_droits");
+  if (r.code === "23514") return t("refus_bareme");
+  return t("refus_autre", { message: r.message });
+}
+
+function ligneRefusee(r) {
+  const l = r.ligne;
+  const eleve = affiche.eleves.find((e) => e.id === l.eleve_id);
+  const evaluation = affiche.evaluations.find((e) => e.id === l.evaluation_id);
+  const qui = [eleve ? `${eleve.nom} ${eleve.prenoms}` : t("eleve"), evaluation ? evaluation.libelle : null].filter(Boolean).join(", ");
+  const valeur = l.table === "notes" ? afficherNote(l.valeur, l.code) || "—" : l.niveau ? t(`niveau_${l.niveau}`) : "—";
+  return el("p", { classe: "alerte alerte--erreur" }, t("refusee", { qui, valeur, raison: raisonRefus(r) }));
+}
+
 function bandeauFile() {
   const n = file.lister().length;
   const texte = !n ? t("file_vide") : n === 1 ? t("file_une") : t("file_attente", { n });
   const genre = n ? "attente" : "ok";
   const horsLigne = n && (etat.horsLigne || !navigator.onLine);
+  const enPause = n && !horsLigne && dernierRapport.reessayer;
+  const refusees = file.refusees();
   return el(
     "div",
     { classe: "etat-file", role: "status" },
     el("p", { classe: `etat-file__ligne etat-file__ligne--${genre}` }, icone(genre === "ok" ? "cloud-check" : "cloud-arrow-up"), texte),
     horsLigne ? el("p", { classe: "etat-file__ligne etat-file__ligne--attente" }, icone("wifi-slash"), t("file_hors_ligne")) : null,
-    dernierRapport.refusees.map((r) => el("p", { classe: "alerte alerte--erreur" }, t("refusee", { message: r.message }))),
+    enPause ? el("p", { classe: "etat-file__ligne etat-file__ligne--attente" }, icone("arrows-clockwise"), t("file_en_pause")) : null,
+    refusees.map(ligneRefusee),
+    refusees.length
+      ? el("button", { type: "button", classe: "bouton bouton--lien", onclick: () => { file.oublierRefusees(); if (surFile) surFile(); } }, t("refus_compris"))
+      : null,
   );
 }
 
@@ -178,6 +201,7 @@ async function ecranSaisie(classe) {
   for (const l of file.lister()) valeurs.set(cleDe(l), l);
 
   const contexte = { classe, periode, matiere, verrouille, valeurs, eleves: donnees.eleves };
+  affiche = { eleves: donnees.eleves, evaluations: donnees.evaluations };
   const grille = competences ? grilleCompetences(contexte) : grilleNotes(contexte, evaluations);
   const zoneFile = el("div", {}, bandeauFile());
   surFile = () => zoneFile.replaceChildren(bandeauFile());
@@ -248,7 +272,9 @@ function grilleNotes({ periode, matiere, verrouille, valeurs, eleves }, evaluati
           champ.classList.remove("case--erreur");
           champ.value = afficherNote(lu.valeur, lu.code);
           champ.dataset.precedente = champ.value;
-          file.ajouter({ ...ligne, etablissement_id: etablissement, valeur: lu.valeur, code: lu.code || "" });
+          // saisi_le : heure de la frappe, pour que le PC repère une note tapée hors ligne
+          // avant une correction de la direction (simple avertissement).
+          file.ajouter({ ...ligne, etablissement_id: etablissement, valeur: lu.valeur, code: lu.code || "", saisi_le: new Date().toISOString() });
           if (surFile) surFile();
           envoyerFile();
         };
