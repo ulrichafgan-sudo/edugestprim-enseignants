@@ -1,0 +1,16 @@
+# Hébergement Netlify du site enseignants : fichiers servis tels quels, sans construction.
+[build]
+  publish = "."
+  command = ""
+
+# Le service worker et la page d'accueil sont toujours revérifiés : les téléphones
+# prennent la nouvelle version dès la publication suivante.
+[[headers]]
+  for = "/sw.js"
+  [headers.values]
+    Cache-Control = "no-cache"
+
+[[headers]]
+  for = "/index.html"
+  [headers.values]
+    Cache-Control = "no-cache"
