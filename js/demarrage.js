@@ -2,4 +2,5 @@
 import { demarrer } from "./app.js";
 import "./saisie.js";
 
+window.edugestprimDemarre = true; // le message de secours (secours.js) n'a plus lieu d'être
 demarrer();
