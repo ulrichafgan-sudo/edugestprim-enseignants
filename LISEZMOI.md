@@ -13,7 +13,7 @@ Prérequis Supabase : « Allow anonymous sign-ins » activé (voir `supabase/LIS
 
 ## Publier une nouvelle version
 
-Adresse publique : https://ulrichafgan-sudo.github.io/edugestprim-enseignants/
+Adresse publique : https://edugestprim-enseignants.netlify.app/ (Netlify, relié au dépôt GitHub ; GitHub Pages est bloqué sur certains réseaux camerounais)
 (dépôt public `ulrichafgan-sudo/edugestprim-enseignants`, GitHub Pages sur `main`, racine).
 
 1. `python -m tools.publier_site .publication` : copie contrôlée (pas de tests, pas de `.py`,

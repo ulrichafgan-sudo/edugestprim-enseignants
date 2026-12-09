@@ -14,3 +14,9 @@
   for = "/index.html"
   [headers.values]
     Cache-Control = "no-cache"
+
+# Type attendu par les téléphones pour proposer « Installer l'application ».
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json"
